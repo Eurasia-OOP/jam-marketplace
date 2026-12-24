@@ -6,7 +6,7 @@ namespace SushiMarketplace.Api.Data;
 public static class DatabaseBootstrap
 {
     public const string DefaultConnectionString =
-        "Host=localhost;Port=5432;Database=marketplace;Username=marketplace;Password=marketplace";
+        "Host=localhost;Port=5433;Database=marketplace;Username=marketplace;Password=marketplace";
 
     public static string ResolveConnectionString(string? configured) =>
         string.IsNullOrWhiteSpace(configured) ? DefaultConnectionString : configured;

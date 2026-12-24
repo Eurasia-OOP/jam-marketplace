@@ -11,7 +11,15 @@ ASP.NET Core 10 Web API demonstrating order state transitions, EF Core persisten
 
 ## Run locally
 
-Run these commands from the repository root:
+Run the full stack (API + PostgreSQL) with Docker Compose:
+
+```sh
+docker compose up -d --build
+```
+
+The containerized API and web UI are available at `http://localhost:8080` (Scalar UI at `http://localhost:8080/scalar`, OpenAPI JSON at `http://localhost:8080/openapi/v1.json`). PostgreSQL is exposed on host port `5433`.
+
+Or run the API directly on your machine with PostgreSQL in Docker:
 
 ```sh
 docker compose up -d postgres
@@ -26,10 +34,10 @@ On startup, the app automatically applies pending EF Core migrations and seeds t
 
 ### Configuration
 
-Set the PostgreSQL connection string with the `ConnectionStrings__Marketplace` environment variable (or `ConnectionStrings:Marketplace` in configuration). When unset, both runtime startup and `dotnet ef` fall back to the local Docker Compose database:
+Set the PostgreSQL connection string with the `ConnectionStrings__Marketplace` environment variable (or `ConnectionStrings:Marketplace` in configuration). When unset, both runtime startup and `dotnet ef` fall back to the local Docker Compose database on port `5433`:
 
 ```text
-Host=localhost;Port=5432;Database=marketplace;Username=marketplace;Password=marketplace
+Host=localhost;Port=5433;Database=marketplace;Username=marketplace;Password=marketplace
 ```
 
 ### Migrations
