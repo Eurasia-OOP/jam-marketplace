@@ -55,3 +55,15 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Accidentally copied build-host & localization outputs
+BuildHost-net472/
+BuildHost-netcore/
+ko/
+
+# IDE & OS files
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
