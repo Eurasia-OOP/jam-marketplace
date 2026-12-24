@@ -7,8 +7,8 @@ public sealed class MarketplaceDbContextFactory : IDesignTimeDbContextFactory<Ma
 {
     public MarketplaceDbContext CreateDbContext(string[] args)
     {
-        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__Marketplace") ??
-            "Host=localhost;Port=5432;Database=marketplace;Username=marketplace;Password=marketplace";
+        var connectionString = DatabaseBootstrap.ResolveConnectionString(
+            Environment.GetEnvironmentVariable("ConnectionStrings__Marketplace"));
         var options = new DbContextOptionsBuilder<MarketplaceDbContext>()
             .UseNpgsql(connectionString)
             .Options;

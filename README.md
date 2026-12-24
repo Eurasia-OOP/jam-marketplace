@@ -1,10 +1,25 @@
 # Sushi Marketplace Order API
 
-ASP.NET Core 10 Web API demonstrating order state transitions, EF Core persistence, PostgreSQL, idempotency, append-only events, Problem Details, OpenAPI, and Scalar.
+ASP.NET Core 10 Web API demonstrating order state transitions, EF Core persistence, PostgreSQL, idempotency, append-only events, Problem Details, OpenAPI, Scalar, and a lightweight built-in web UI.
+
+![Sushi Marketplace UI](docs/ui-preview.png)
+
+## Requirements
+
+- .NET 10 SDK
+- Docker Compose (for local PostgreSQL)
 
 ## Run locally
 
-Requirements: .NET 10 SDK and Docker Compose.
+Run the full stack (API + PostgreSQL) with Docker Compose:
+
+```sh
+docker compose up -d --build
+```
+
+The containerized API and web UI are available at `http://localhost:8080` (Scalar UI at `http://localhost:8080/scalar`, OpenAPI JSON at `http://localhost:8080/openapi/v1.json`). PostgreSQL is exposed on host port `5433`.
+
+Or run the API directly on your machine with PostgreSQL in Docker:
 
 ```sh
 docker compose up -d postgres
@@ -13,19 +28,26 @@ dotnet ef database update
 dotnet run
 ```
 
-The compose file publishes PostgreSQL on host port 5433, but the `dotnet ef` design-time factory defaults to port 5432. Set `ConnectionStrings__Marketplace` to `Host=localhost;Port=5433;Database=marketplace;Username=marketplace;Password=marketplace` in your shell before the commands above.
+`dotnet run` prints the HTTP URL it binds to (the default `http` launch profile uses an ephemeral port, `http://127.0.0.1:0`). Open the printed URL for the Sushi Marketplace UI (`/`). In Development, OpenAPI JSON is served at `/openapi/v1.json` and the Scalar UI is at `/scalar`.
 
-Open `/scalar` at the HTTP URL printed by `dotnet run`. The project includes an initial EF Core migration and seeds three sample products when the app starts. When the model changes, add a migration from the repository root with `dotnet ef migrations add <Name>`, then apply it with `dotnet ef database update`.
+On startup, the app automatically applies pending EF Core migrations and seeds three sample products if the `Products` table is empty.
 
-## Run with Docker
+### Configuration
 
-```sh
-docker compose up --build
+Set the PostgreSQL connection string with the `ConnectionStrings__Marketplace` environment variable (or `ConnectionStrings:Marketplace` in configuration). When unset, both runtime startup and `dotnet ef` fall back to the local Docker Compose database on port `5433`:
+
+```text
+Host=localhost;Port=5433;Database=marketplace;Username=marketplace;Password=marketplace
 ```
 
-The API listens on `http://localhost:8080`, and Scalar is at `http://localhost:8080/scalar`. The compose file sets `ASPNETCORE_ENVIRONMENT=Development`, which enables Scalar and OpenAPI. Migrations run and the sample products are seeded at startup, so no `dotnet ef` step is needed.
+### Migrations
 
-PostgreSQL is published on `localhost:5433`. Inside the Docker network, the `api` service must use port 5432 because 5433 exists only on your machine. Stop the stack with `docker compose down`, or use `docker compose down -v` to also delete the database volume.
+When the domain model changes, create and apply a migration from the repository root:
+
+```sh
+dotnet ef migrations add <Name>
+dotnet ef database update
+```
 
 ## Happy path
 
@@ -52,18 +74,46 @@ POST /orders/{id}/ship
 GET  /orders/{id}
 ```
 
-The order response shows `Shipped` and four events: initial receipt, payment, packing, and shipping. Each transition route validates the current status through one state machine. Invalid transitions return HTTP 409 Problem Details.
+You can also run these requests directly from [SushiMarketplace.Api.http](SushiMarketplace.Api.http) after updating `@baseUrl` and `@orderId`.
 
-For retry-safe clients, send the same `Idempotency-Key` header on a retry of a transition. The original event is returned with `replayed: true` and no additional event is written. Repeating an operation with a different key (or no key) after the state has advanced is a 409. Reusing a key for a different transition is also a 409. Transition updates lock the order row in PostgreSQL so concurrent requests cannot both advance it.
+The order response includes its computed `total` and four append-only events in chronological order: `Received`, `pay`, `pack`, and `ship`.
+
+## Idempotency and error handling
+
+For retry-safe clients, send the `Idempotency-Key` header (at most 200 characters) on transition requests:
+
+- Retrying the same transition with the same key returns HTTP `200` with `replayed: true` and the original `eventId`, without writing a second event.
+- Reusing a key for a different transition returns HTTP `409 Conflict`.
+- Repeating an action with a different key (or no key) after the order has already advanced returns HTTP `409 Conflict`.
+- Transition updates lock the order row in PostgreSQL (`FOR UPDATE`) inside a transaction so concurrent requests cannot both advance the order.
+
+All errors are returned as RFC 7807 Problem Details:
+
+| Status | When |
+| --- | --- |
+| `400 Bad Request` | Empty items, non-positive quantity, quantity overflow, unknown/unavailable product, or `Idempotency-Key` longer than 200 characters |
+| `404 Not Found` | Order ID does not exist |
+| `409 Conflict` | Invalid state transition or `Idempotency-Key` reused for a different transition |
 
 ## Routes
 
-- `GET /products`
-- `POST /orders`
-- `GET /orders/{id}`
-- `POST /orders/{id}/pay`
-- `POST /orders/{id}/pack`
-- `POST /orders/{id}/ship`
-- `GET /health`
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/health` | Health check |
+| `GET` | `/products` | List seeded products |
+| `POST` | `/orders` | Submit a new order |
+| `GET` | `/orders/{id}` | Get an order and its replayable event history |
+| `POST` | `/orders/{id}/pay` | Transition order `Received` -> `Paid` |
+| `POST` | `/orders/{id}/pack` | Transition order `Paid` -> `Packed` |
+| `POST` | `/orders/{id}/ship` | Transition order `Packed` -> `Shipped` |
 
-OpenAPI JSON is available at `/openapi/v1.json` in Development; Scalar is at `/scalar`.
+## Project structure
+
+- `Program.cs` — app startup, static files, OpenAPI/Scalar setup, and thin HTTP route adapters
+- `Services/OrderLifecycle.cs` — order intake, state transitions, row locking, idempotency, and response projection
+- `Data/` — `MarketplaceDbContext`, design-time factory, and `DatabaseBootstrap` (connection string, migrations, seeding)
+- `Domain/Entities.cs` — `Product`, `Order`, `OrderLine`, `OrderEvent`, and `OrderStatus`
+- `Contracts/Requests.cs` — typed request and response records
+- `wwwroot/` — initial web UI (`index.html`, `styles.css`, `app.js`, and product images in `wwwroot/images/`)
+- `docs/` — README assets (`ui-preview.png`)
+- `Migrations/` — EF Core migrations

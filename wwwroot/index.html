@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sushi Marketplace</title>
+    <link rel="stylesheet" href="/styles.css?v=2" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">🍣</div>
+          <div>
+            <h1>Sushi Marketplace</h1>
+            <p class="subtitle">Order lifecycle &amp; idempotent event log</p>
+          </div>
+        </div>
+        <nav class="header-actions" aria-label="API tools">
+          <span id="health-pill" class="health-pill checking">Checking API…</span>
+          <a href="/scalar" class="nav-link" target="_blank" rel="noreferrer">Scalar UI</a>
+          <a href="/openapi/v1.json" class="nav-link" target="_blank" rel="noreferrer">OpenAPI</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container layout">
+      <!-- Left column: Menu & Cart -->
+      <section class="stack">
+        <div class="card">
+          <div class="card-header">
+            <h2>Menu</h2>
+            <button id="refresh-products-btn" type="button" class="btn btn-ghost">Refresh</button>
+          </div>
+          <div id="products-list" class="products-grid" aria-live="polite">
+            <p class="muted">Loading products…</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>New Order</h2>
+            <button id="clear-cart-btn" type="button" class="btn btn-ghost" disabled>Clear</button>
+          </div>
+          <div id="cart-items" class="cart-list">
+            <p class="muted">Add items from the menu to start an order.</p>
+          </div>
+          <div class="cart-footer">
+            <div class="total-row">
+              <span>Total</span>
+              <strong id="cart-total">$0.00</strong>
+            </div>
+            <button id="submit-order-btn" type="button" class="btn btn-primary" disabled>
+              Place Order
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right column: Active Order & Lifecycle -->
+      <section class="stack">
+        <div class="card">
+          <div class="card-header">
+            <h2>Track Order</h2>
+            <form id="lookup-form" class="lookup-form">
+              <input
+                id="order-id-input"
+                type="text"
+                placeholder="Paste order GUID…"
+                aria-label="Order ID"
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-secondary">Load</button>
+            </form>
+          </div>
+
+          <div id="recent-orders" class="recent-bar" hidden>
+            <span class="recent-label">Recent:</span>
+            <div id="recent-list" class="recent-list"></div>
+          </div>
+
+          <div id="feedback-banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+          <div id="order-empty" class="empty-state">
+            <p class="muted">Place a new order or paste an order ID to inspect its state transitions and event history.</p>
+          </div>
+
+          <div id="order-detail" hidden>
+            <div class="order-meta">
+              <div>
+                <span class="meta-label">Order ID</span>
+                <div class="id-row">
+                  <code id="detail-id" class="mono"></code>
+                  <button id="copy-id-btn" type="button" class="btn btn-ghost btn-xs">Copy</button>
+                </div>
+              </div>
+              <div class="meta-right">
+                <span class="meta-label">Status</span>
+                <span id="detail-status" class="status-badge"></span>
+              </div>
+            </div>
+
+            <!-- State stepper -->
+            <ol class="stepper" aria-label="Order status progress">
+              <li data-step="Received">Received</li>
+              <li data-step="Paid">Paid</li>
+              <li data-step="Packed">Packed</li>
+              <li data-step="Shipped">Shipped</li>
+            </ol>
+
+            <!-- Transition controls -->
+            <div class="transitions-box">
+              <div class="idem-row">
+                <label for="idempotency-key-input">Idempotency-Key <span class="muted">(optional, ≤200 chars)</span></label>
+                <div class="idem-input-group">
+                  <input
+                    id="idempotency-key-input"
+                    type="text"
+                    maxlength="200"
+                    placeholder="e.g. pay-attempt-1"
+                  />
+                  <button id="generate-key-btn" type="button" class="btn btn-ghost btn-xs">Generate</button>
+                </div>
+              </div>
+              <div class="action-buttons">
+                <button type="button" class="btn btn-action" data-action="pay">Pay</button>
+                <button type="button" class="btn btn-action" data-action="pack">Pack</button>
+                <button type="button" class="btn btn-action" data-action="ship">Ship</button>
+              </div>
+              <p class="hint">
+                Retry a transition with the same <code>Idempotency-Key</code> to observe <code>replayed: true</code>, or reuse it on a different action to trigger a <code>409 Conflict</code>.
+              </p>
+            </div>
+
+            <!-- Order lines -->
+            <div class="sub-section">
+              <div class="sub-header">
+                <h3>Items</h3>
+                <strong id="detail-total" class="mono">$0.00</strong>
+              </div>
+              <table class="lines-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th class="num">Qty</th>
+                    <th class="num">Unit</th>
+                    <th class="num">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody id="detail-items"></tbody>
+              </table>
+            </div>
+
+            <!-- Event history -->
+            <div class="sub-section">
+              <h3>Event History</h3>
+              <ol id="detail-events" class="timeline"></ol>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="/app.js?v=2" type="module"></script>
+  </body>
+</html>
